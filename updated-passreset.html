@@ -17,7 +17,7 @@
       /> -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/css/bootstrap.min.css" rel="stylesheet"/>
     <link rel="icon" type="image/x-icon"
-          href="https://storage-ronorp.net/auth-pages/images/fav-icon.svg"/>
+          href="https://auth.storage-ronorp.net/images/fav-icon.svg"/>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet"/>
     <!--============= Common CSS start ============-->
     <style>
@@ -733,7 +733,7 @@
             <div class="logo-box">
                 <a href="https://www.ronorp.net/">
                     <figure class="mb-0">
-                        <img src="https://storage-ronorp.net/auth-pages/images/logo.svg"
+                        <img src="https://auth.storage-ronorp.net/images/logo.svg"
                              class="img-fluid mobile-logo"
                              alt="logo"/>
                     </figure>
@@ -753,8 +753,33 @@
 </section>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
-    var lang = document.documentElement.lang;
-    var texts = texts = {
+    // Pick the backend from the URL: the B2C URL carries the backend's redirect_uri on the
+    // first page (login); it is saved so later pages (signup / password reset) use the same one.
+    var RON_BACKENDS = {
+      local: 'https://ron-backend.seliselocal.com',
+      stage: 'https://ron-backend.selisestage.com'
+    };
+    function detectRonBackend() {
+      var sources = [window.location.href, document.referrer];
+      for (var i = 0; i < sources.length; i++) {
+        if (sources[i].indexOf('ron-backend.seliselocal.com') !== -1) return 'local';
+        if (sources[i].indexOf('ron-backend.selisestage.com') !== -1) return 'stage';
+      }
+      return null;
+    }
+    var ronBackendKey = detectRonBackend();
+    try {
+      if (ronBackendKey) {
+        localStorage.setItem('ronBackend', ronBackendKey);
+      } else {
+        ronBackendKey = localStorage.getItem('ronBackend');
+      }
+    } catch (e) {}
+    var RON_BACKEND_URL = RON_BACKENDS[ronBackendKey] || RON_BACKENDS.stage;
+    var BACK_TO_LOGIN_URL = RON_BACKEND_URL + '/login/azure';
+    // B2C may send "", "en-US", "de-CH", ... -> normalise to "en" / "de" / "fr"
+    var lang = (document.documentElement.lang || 'en').toLowerCase().split('-')[0];
+    var texts = {
         "de": {
             "continueButton": "Neues Passwort festlegen",
             "introHeading": "Passwort vergessen?",
@@ -898,6 +923,25 @@
             "verificationNotMatch" : "The verification code you have entered does not match our records. Please try again, or request a new code.",
         }
     };
+    if (!texts[lang]) {
+        lang = 'en';
+    }
+
+    function createBackToLoginButton(label) {
+        var url = BACK_TO_LOGIN_URL + '?lang=' + encodeURIComponent(lang);
+        var $btn = $('<a class="back-btn-wrapper"></a>').attr('href', url).append(
+            $('<span class="material-symbols-outlined">arrow_back</span>'),
+            $('<p class="back-btn"></p>').text(label)
+        );
+        // The link sits inside the B2C <form>; navigate explicitly so no form/B2C handler can swallow the click
+        $btn.on('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            window.location.assign(url);
+        });
+        return $btn;
+    }
+
     if (lang === "de" || lang === "fr") {
         // error messages
         function updateErrorMessages() {
@@ -977,12 +1021,7 @@
         $("#passwordEntryMismatch").text(texts[lang].passwordEntryMismatch);
         $("#verifying_blurb").hide();
 
-        var backBtnDiv = $(
-            '<a href="https://cockpit.ronorp.net/login/azure?lang=' + lang + '" class="back-btn-wrapper"></a>'
-        ).append(
-            $('<span class="material-symbols-outlined">arrow_back</span>'),
-            $('<p href="#" class="back-btn">' + texts[lang].backButton + '</p>')
-        );
+        var backBtnDiv = createBackToLoginButton(texts[lang].backButton);
         backBtnDiv.insertAfter("#continue");
         $("#emailVerificationControl_but_send_new_code").text(texts[lang].resendCode);
 
@@ -1053,12 +1092,7 @@
             "No worries, we’ll send you a verification code to reset your password."
         );
         // ================ Back button start ===========
-        var backBtnDiv = $(
-            '<a href="https://cockpit.ronorp.net/login/azure?lang=' + lang + '" class="back-btn-wrapper"></a>'
-        ).append(
-            $('<span class="material-symbols-outlined">arrow_back</span>'),
-            $('<p href="#" class="back-btn">Back to Log in</p>')
-        );
+        var backBtnDiv = createBackToLoginButton(texts[lang].backButton);
         backBtnDiv.insertAfter("#continue");
         //========== Resend code start ===========
         $("#emailVerificationControl_but_send_new_code").text("Resend Code");
@@ -1173,6 +1207,10 @@
     // Handle Enter key press
     $(document).keydown(function (event) {
         if (event.key === 'Enter') {
+            // Let Enter activate links (e.g. "Back to Log in") normally
+            if ($(event.target).closest('a').length) {
+                return;
+            }
             event.preventDefault(); // Prevent default Enter key behavior
 
             let verificationSuccessMessage = $('#api').find('#emailVerificationControl_success_message');
@@ -1211,7 +1249,7 @@
     function makePwdToggler(pwdField) {
         // Create the show password image
         var $showpassImage = $('<img>', {
-            'src': 'https://storage-ronorp.net/auth-pages/images/visibility-off.svg',
+            'src': 'https://auth.storage-ronorp.net/images/visibility-off.svg',
             'class': 'hidenpass'
         });
 
@@ -1223,10 +1261,10 @@
             if (event.type === 'click' || (event.type === 'keydown' && event.key === 'Enter')) {
                 if (pwdField.type === 'password') {
                     pwdField.type = 'text';
-                    $showpassImage.attr('src', 'https://storage-ronorp.net/auth-pages/images/visibility-on.svg');
+                    $showpassImage.attr('src', 'https://auth.storage-ronorp.net/images/visibility-on.svg');
                 } else {
                     pwdField.type = 'password';
-                    $showpassImage.attr('src', 'https://storage-ronorp.net/auth-pages/images/visibility-off.svg');
+                    $showpassImage.attr('src', 'https://auth.storage-ronorp.net/images/visibility-off.svg');
                 }
             }
         });

@@ -13,7 +13,7 @@
   <!-- CSS-->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link rel="icon" type="image/x-icon"
-        href="https://storage-ronorp.net/auth-pages/images/fav-icon.svg" />
+        href="https://auth.storage-ronorp.net/images/fav-icon.svg" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet" />
   <!--============= Common CSS start ============-->
   <style>
@@ -459,7 +459,7 @@
       transition: all 0.5s ease-in-out;
       width: 100%;
       appearance: none;
-      background: url("https://storage-ronorp.net/auth-pages/images/br_down.svg") no-repeat 97.5% #f9f9f9;
+      background: url("https://auth.storage-ronorp.net/images/br_down.svg") no-repeat 97.5% #f9f9f9;
       margin-top: 16px !important;
     }
 
@@ -631,14 +631,14 @@
       <div class="logo-box">
         <a href="https://www.ronorp.net/">
           <figure class="mb-0">
-            <img src="https://storage-ronorp.net/auth-pages/images/logo.svg" class="img-fluid mobile-logo"
+            <img src="https://auth.storage-ronorp.net/images/logo.svg" class="img-fluid mobile-logo"
                  alt="logo" />
           </figure>
         </a>
       </div>
       <div class="btn-box">
-        <a href="https://cockpit.ronorp.net/login/azure" class="login-btn">Log in</a>
-        <a href="https://cockpit.ronorp.net/login/azure" class="signup-btn">Sign up</a>
+        <a href="https://ron-backend.selisestage.com/login/azure" class="login-btn">Log in</a>
+        <a href="https://ron-backend.selisestage.com/login/azure" class="signup-btn">Sign up</a>
       </div>
     </div>
   </div>
@@ -651,7 +651,7 @@
     <div id="api" class="bg-white" role="main"></div>
     <div id="loginPrompt">
       <span id="alreadyHaveAccount">Already have an account?</span>
-      <a class="loginPromptBtn" href="https://cockpit.ronorp.net/login/azure" onclick="history.back()">Log
+      <a class="loginPromptBtn" href="https://ron-backend.selisestage.com/login/azure">Log
         in</a>
     </div>
   </div>
@@ -662,10 +662,10 @@
       <strong id="join-in">Join In!</strong>
     </p>
     <div class="community-img d-flex">
-      <img src="https://storage-ronorp.net/auth-pages/images/pimage.png" alt="community" />
-      <img class="community-ml" src="https://storage-ronorp.net/auth-pages/images/pimage4.png" alt="community" />
-      <img class="community-ml" src="https://storage-ronorp.net/auth-pages/images/pimage2.png" alt="community" />
-      <img class="community-ml" src="https://storage-ronorp.net/auth-pages/images/pimage3.png" alt="community" />
+      <img src="https://auth.storage-ronorp.net/images/pimage.png" alt="community" />
+      <img class="community-ml" src="https://auth.storage-ronorp.net/images/pimage4.png" alt="community" />
+      <img class="community-ml" src="https://auth.storage-ronorp.net/images/pimage2.png" alt="community" />
+      <img class="community-ml" src="https://auth.storage-ronorp.net/images/pimage3.png" alt="community" />
       <p class="text-light" id="member-count-short">401k</p>
     </div>
   </div>
@@ -676,7 +676,35 @@
 <!-- JavaScript Bundle with Popper -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
-  var lang = document.documentElement.lang ?? 'de';
+  // Pick the backend from the URL: the B2C URL carries the backend's redirect_uri on the
+  // first page (login); it is saved so later pages (signup / password reset) use the same one.
+  var RON_BACKENDS = {
+    local: 'https://ron-backend.seliselocal.com',
+    stage: 'https://ron-backend.selisestage.com'
+  };
+  function detectRonBackend() {
+    var sources = [window.location.href, document.referrer];
+    for (var i = 0; i < sources.length; i++) {
+      if (sources[i].indexOf('ron-backend.seliselocal.com') !== -1) return 'local';
+      if (sources[i].indexOf('ron-backend.selisestage.com') !== -1) return 'stage';
+    }
+    return null;
+  }
+  var ronBackendKey = detectRonBackend();
+  try {
+    if (ronBackendKey) {
+      localStorage.setItem('ronBackend', ronBackendKey);
+    } else {
+      ronBackendKey = localStorage.getItem('ronBackend');
+    }
+  } catch (e) {}
+  var RON_BACKEND_URL = RON_BACKENDS[ronBackendKey] || RON_BACKENDS.stage;
+  var BACK_TO_LOGIN_URL = RON_BACKEND_URL + '/login/azure';
+  // B2C may send "", "en-US", "de-CH", ... -> normalise to "en" / "de" / "fr"
+  var lang = (document.documentElement.lang || 'en').toLowerCase().split('-')[0];
+  if (lang !== 'en' && lang !== 'de' && lang !== 'fr') {
+    lang = 'en';
+  }
   var memberCountValue = null;
 
   function formatMemberCount(count, language) {
@@ -731,7 +759,7 @@
     }
   }
 
-  fetch('https://ron-backend.seliselocal.com/api/get-register-users')
+  fetch(RON_BACKEND_URL + '/api/get-register-users')
     .then(function (response) { return response.json(); })
     .then(function (data) {
       if (data && data.total_users != null) {
@@ -988,9 +1016,16 @@
     signUpObserver.observe(signUpTargetNode,  { childList: true, subtree: true });
   }
 
-  var loginPromptBtn = $(".loginPromptBtn");
-  var loginPromptBtnLink = loginPromptBtn.attr("href") + '?ui_locales=' + lang;
-  loginPromptBtn.attr("href", loginPromptBtnLink);
+  // The backend reads "lang" (it ignores "ui_locales") and forwards it to B2C
+  var loginUrl = BACK_TO_LOGIN_URL + '?lang=' + encodeURIComponent(lang);
+  $(".loginPromptBtn, .btn-box .login-btn, .btn-box .signup-btn")
+    .attr("href", loginUrl)
+    .on("click", function (event) {
+      // Navigate explicitly so no form/B2C handler can swallow the click
+      event.preventDefault();
+      event.stopPropagation();
+      window.location.assign(loginUrl);
+    });
 
 
 
@@ -1040,7 +1075,7 @@
   function makePwdToggler(pwdField) {
     if ($(pwdField).next('.hidenpass').length === 0) {
       var $showpassImage = $('<img>', {
-        'src': 'https://storage-ronorp.net/auth-pages/images/visibility-off.svg',
+        'src': 'https://auth.storage-ronorp.net/images/visibility-off.svg',
         'class': 'hidenpass'
       });
       $(pwdField).after($showpassImage);
@@ -1048,10 +1083,10 @@
         if (event.type === 'click' || (event.type === 'keydown' && event.key === 'Enter')) {
           if (pwdField.type === 'password') {
             pwdField.type = 'text';
-            $showpassImage.attr('src', 'https://storage-ronorp.net/auth-pages/images/visibility-on.svg');
+            $showpassImage.attr('src', 'https://auth.storage-ronorp.net/images/visibility-on.svg');
           } else {
             pwdField.type = 'password';
-            $showpassImage.attr('src', 'https://storage-ronorp.net/auth-pages/images/visibility-off.svg');
+            $showpassImage.attr('src', 'https://auth.storage-ronorp.net/images/visibility-off.svg');
           }
         }
       });
@@ -1262,6 +1297,10 @@
     // Handle Enter key press to send verification code
     $(document).keydown(function (event) {
       if (event.key === 'Enter') {
+        // Let Enter activate links (e.g. "Log in") normally
+        if ($(event.target).closest('a').length) {
+          return;
+        }
         event.preventDefault(); // Prevent default Enter key behavior
 
         let verificationCodeLi = $(".emailVerificationCode_li");
